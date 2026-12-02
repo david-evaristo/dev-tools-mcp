@@ -1,6 +1,6 @@
 [project]
 name = "dev-tools-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "Standalone MCP server providing filesystem, git, terminal, dependency, observability, and hybrid code search tools."
 readme = "README.md"
 requires-python = ">=3.11,<3.14"

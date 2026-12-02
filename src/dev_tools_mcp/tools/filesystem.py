@@ -11,6 +11,18 @@ from dev_tools_mcp import config
 _LINE_PREFIX_RE = re.compile(r"^\s*\d+\s*\|\s?")
 
 
+def _check_allowed_roots(p: Path, raw_path: str) -> Path:
+    for auth_root in config.ALLOWED_PROJECT_PATHS:
+        auth_path = Path(auth_root).resolve()
+        if p == auth_path or auth_path in p.parents:
+            return p
+
+    raise PermissionError(
+        f"Access denied to path '{raw_path}'. "
+        f"Path must be inside one of the allowed roots: {config.ALLOWED_PROJECT_PATHS}"
+    )
+
+
 def _validate_path(path_str: str, for_write: bool = False) -> Path:
     p = Path(path_str).expanduser()
     if not p.is_absolute():
@@ -23,18 +35,29 @@ def _validate_path(path_str: str, for_write: bool = False) -> Path:
     else:
         p = p.resolve()
 
-    allowed = False
-    for auth_root in config.ALLOWED_PROJECT_PATHS:
-        auth_path = Path(auth_root).resolve()
-        if p == auth_path or auth_path in p.parents:
-            allowed = True
-            break
+    return _check_allowed_roots(p, path_str)
 
-    if not allowed:
-        raise PermissionError(
-            f"Access denied to path '{path_str}'. "
-            f"Path must be inside one of the allowed roots: {config.ALLOWED_PROJECT_PATHS}"
-        )
+
+def resolve_allowed_dir(path_str: str | None = None) -> Path:
+    """Resolve and validate a target directory against ALLOWED_PROJECT_PATHS.
+
+    When `path_str` is None or empty, returns `Path(config.TARGET_PROJECT_ROOT).resolve()`.
+    """
+    if not path_str or not path_str.strip():
+        return Path(config.TARGET_PROJECT_ROOT).resolve()
+
+    p = Path(path_str.strip()).expanduser()
+    if not p.is_absolute():
+        p = (Path(config.TARGET_PROJECT_ROOT) / p).resolve()
+    else:
+        p = p.resolve()
+
+    _check_allowed_roots(p, path_str)
+
+    if not p.exists():
+        raise ValueError(f"Directory does not exist: {path_str}")
+    if not p.is_dir():
+        raise ValueError(f"Path is not a directory: {path_str}")
     return p
 
 

@@ -1,4 +1,4 @@
-"""Safe terminal command execution tools in TARGET_PROJECT_ROOT (uv, pytest, ruff, git)."""
+"""Safe terminal command execution tools in TARGET_PROJECT_ROOT or an allowed cwd."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from dev_tools_mcp import config
+from dev_tools_mcp.tools.filesystem import resolve_allowed_dir
 
 _STRIP_ENV_KEYS = (
     "UV_PROJECT_ENVIRONMENT",
@@ -50,8 +51,12 @@ def _validate_command_safety(command_tokens: list[str]) -> str | None:
 _SHELL_OPERATORS = {"&&", "||", ";", "|", ">", ">>", "<", "2>", "2>&1"}
 
 
-def execute_command(command: str, timeout: int | None = None) -> dict[str, Any]:
-    """Execute a SINGLE terminal command inside TARGET_PROJECT_ROOT with shell=False.
+def execute_command(
+    command: str,
+    timeout: int | None = None,
+    cwd: str | None = None,
+) -> dict[str, Any]:
+    """Execute a SINGLE terminal command inside TARGET_PROJECT_ROOT (or `cwd`) with shell=False.
 
     IMPORTANT: Do NOT chain commands with `&&`, `||`, `;`, `|`, or newlines (`\\n`),
     because `shell=False` does not interpret shell operators. Make one call per command,
@@ -60,6 +65,8 @@ def execute_command(command: str, timeout: int | None = None) -> dict[str, Any]:
     Args:
         command: Single command string with arguments (e.g. 'uv run pytest tests/unit').
         timeout: Optional timeout in seconds (capped at 300s).
+        cwd: Optional working directory (defaults to TARGET_PROJECT_ROOT, validated against
+            ALLOWED_PROJECT_PATHS).
     """
     if "\n" in command or "\r" in command:
         return {
@@ -92,8 +99,14 @@ def execute_command(command: str, timeout: int | None = None) -> dict[str, Any]:
     if err:
         return {"status": "forbidden", "error": err}
 
+    try:
+        cwd_dir = resolve_allowed_dir(cwd)
+    except PermissionError as exc:
+        return {"status": "forbidden", "error": str(exc)}
+    except ValueError as exc:
+        return {"status": "error", "error": str(exc)}
+
     eff_timeout = min(timeout or config.DEV_SHELL_TIMEOUT, 300)
-    cwd_dir = Path(config.TARGET_PROJECT_ROOT).resolve()
 
     try:
         proc = subprocess.run(
@@ -128,31 +141,51 @@ def execute_command(command: str, timeout: int | None = None) -> dict[str, Any]:
             "cwd": str(cwd_dir),
         }
     except subprocess.TimeoutExpired:
-        return {"status": "timeout", "error": f"Command timed out after {eff_timeout} seconds."}
+        return {
+            "status": "timeout",
+            "error": f"Command timed out after {eff_timeout} seconds.",
+            "cwd": str(cwd_dir),
+        }
     except FileNotFoundError:
-        return {"status": "error", "error": f"Executable '{tokens[0]}' not found in PATH."}
+        return {
+            "status": "error",
+            "error": f"Executable '{tokens[0]}' not found in PATH.",
+            "cwd": str(cwd_dir),
+        }
     except Exception as exc:
-        return {"status": "error", "error": str(exc)}
+        return {"status": "error", "error": str(exc), "cwd": str(cwd_dir)}
 
 
-def run_tests(test_target: str = "tests", extra_args: str = "") -> dict[str, Any]:
+def run_tests(
+    test_target: str = "tests",
+    extra_args: str = "",
+    cwd: str | None = None,
+) -> dict[str, Any]:
     """Run pytest via uv and return structured diagnostics.
 
     Args:
         test_target: Test path or pattern (default "tests").
         extra_args: Optional extra pytest CLI arguments.
+        cwd: Optional working directory (defaults to TARGET_PROJECT_ROOT, validated against
+            ALLOWED_PROJECT_PATHS).
     """
     cmd = f"uv run pytest {test_target} {extra_args}".strip()
-    return execute_command(cmd, timeout=180)
+    return execute_command(cmd, timeout=180, cwd=cwd)
 
 
-def run_lint(target: str = ".", fix: bool = False) -> dict[str, Any]:
+def run_lint(
+    target: str = ".",
+    fix: bool = False,
+    cwd: str | None = None,
+) -> dict[str, Any]:
     """Run static analysis and linting with ruff via uv.
 
     Args:
         target: File or directory path to lint (default ".").
         fix: If True, pass `--fix` to ruff.
+        cwd: Optional working directory (defaults to TARGET_PROJECT_ROOT, validated against
+            ALLOWED_PROJECT_PATHS).
     """
     flag = "--fix" if fix else ""
     cmd = f"uv run ruff check {target} {flag}".strip()
-    return execute_command(cmd, timeout=60)
+    return execute_command(cmd, timeout=60, cwd=cwd)
