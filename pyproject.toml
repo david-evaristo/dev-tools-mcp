@@ -1,14 +1,13 @@
 [project]
 name = "dev-tools-mcp"
-version = "0.2.0"
-description = "Standalone MCP server providing filesystem, git, terminal, dependency, observability, and hybrid code search tools."
+version = "0.3.0"
+description = "Standalone MCP server providing filesystem, live code search (ripgrep/glob), git, terminal, dependency, and observability tools."
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "mcp>=2.3.0",
-    "sqlite-vec>=0.1.9",
-    "fastembed>=0.5.0",
     "pydantic>=2.10.0,<3.0.0",
+    "python-dotenv>=1.2.4",
 ]
 
 [project.scripts]

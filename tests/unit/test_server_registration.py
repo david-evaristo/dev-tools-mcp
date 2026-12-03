@@ -11,6 +11,8 @@ EXPECTED_TOOL_NAMES = {
     "edit_file_content",
     "write_new_file",
     "list_project_tree",
+    "grep_search",
+    "find_files",
     "git_status",
     "git_diff",
     "git_log",
@@ -22,8 +24,6 @@ EXPECTED_TOOL_NAMES = {
     "inspect_dependencies",
     "inspect_service_logs",
     "check_services_health",
-    "search_code",
-    "refresh_code_index",
 }
 
 

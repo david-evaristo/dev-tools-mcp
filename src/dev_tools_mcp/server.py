@@ -28,14 +28,14 @@ from dev_tools_mcp.tools.observability import (
     check_services_health,
     inspect_service_logs,
 )
+from dev_tools_mcp.tools.search import (
+    find_files,
+    grep_search,
+)
 from dev_tools_mcp.tools.terminal import (
     execute_command,
     run_lint,
     run_tests,
-)
-from dev_tools_mcp.tools.vector import (
-    refresh_code_index,
-    search_code,
 )
 
 ALL_TOOLS = (
@@ -43,6 +43,8 @@ ALL_TOOLS = (
     edit_file_content,
     write_new_file,
     list_project_tree,
+    grep_search,
+    find_files,
     git_status,
     git_diff,
     git_log,
@@ -54,8 +56,6 @@ ALL_TOOLS = (
     inspect_dependencies,
     inspect_service_logs,
     check_services_health,
-    search_code,
-    refresh_code_index,
 )
 
 
@@ -77,8 +77,8 @@ def create_server() -> MCPServer:
         version=__version__,
         instructions=(
             "Standalone MCP server for software engineering workflows: "
-            "filesystem inspection and editing, Git operations, safe terminal execution, "
-            "Python dependency inspection, service log/health observability, and hybrid code search."
+            "filesystem inspection and editing, live code search (ripgrep/glob), Git operations, "
+            "safe terminal execution, Python dependency inspection, and service observability."
         ),
     )
     for fn in ALL_TOOLS:

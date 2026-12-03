@@ -4,12 +4,11 @@
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![MCP SDK](https://img.shields.io/badge/MCP_SDK-2.3+-00ADD8.svg)](https://modelcontextprotocol.io/)
-[![sqlite-vec](https://img.shields.io/badge/sqlite--vec-0.1.9+-green.svg)](https://github.com/asg017/sqlite-vec)
-[![FastEmbed](https://img.shields.io/badge/FastEmbed-ONNX-orange.svg)](https://github.com/qdrant/fastembed)
+[![ripgrep](https://img.shields.io/badge/search-ripgrep%20%2B%20glob-green.svg)](https://github.com/BurntSushi/ripgrep)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 [![GitHub release](https://img.shields.io/github/v/tag/david-evaristo/dev-tools-mcp?color=purple&label=version)](https://github.com/david-evaristo/dev-tools-mcp/tags)
 
-**A standalone, production-ready MCP server providing sandboxed filesystem, Git, terminal, dependency, observability, and hybrid code search tools.**
+**A lightweight, standalone MCP server providing sandboxed filesystem, live code search (`ripgrep` + `glob`), Git, terminal, dependency, and observability tools.**
 
 [Features](#-key-features) • [Architecture](#-architecture) • [Quickstart](#-quickstart) • [Tools](#-tools-17) • [Security](#-security--isolation) • [Configuration](#-configuration) • [Development](#-development--testing)
 
@@ -19,16 +18,16 @@
 
 ## ⚡ Overview
 
-The **Dev Tools MCP Server** (`dev-tools-mcp`) exposes 17 software engineering tools over the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/), allowing AI coding agents (such as **Google ADK**, **Claude Code**, **Claude Desktop**, and **Cursor**) to inspect, search, edit, test, and commit code in a target repository without coupling heavy dependencies (`sqlite-vec`, `fastembed`, `onnxruntime`) into the agent runtime.
+The **Dev Tools MCP Server** (`dev-tools-mcp`) exposes 17 software engineering tools over the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/), allowing AI coding agents (such as **Google ADK**, **Claude Code**, **Claude Desktop**, and **Cursor**) to inspect, search live on disk, edit, test, and commit code across allowed workspaces with zero indexing lag and minimal dependencies.
 
 ---
 
 ## ✨ Key Features
 
-- 🔍 **Hybrid Code Search (FTS5 + Vector RRF)**: Combines SQLite FTS5 BM25 lexical/symbol search with `sqlite-vec` cosine similarity and Reciprocal Rank Fusion (RRF), backed by local CPU **FastEmbed (ONNX)** or **Ollama** embeddings and incremental SHA-256 + B-tree caching.
+- 🔍 **Live Code Discovery (`grep_search` + `find_files`)**: Powered by `ripgrep` (`rg`, with pure-Python fallback) and `glob` over the live filesystem — always 100% up-to-date, zero vector DB/embedding overhead, and native multi-repository support via `path`.
 - 📁 **Token-Efficient Filesystem Tools**: Partial line-range reading (`read_file_range`), surgical search-and-replace editing (`edit_file_content`) with line-number prefix protection, safe file creation (`write_new_file`), and filtered tree listing (`list_project_tree`).
-- 🌿 **Safe Git Operations**: `git_status`, `git_diff`, `git_log`, `git_add`, and `git_commit` executed with `shell=False` in `TARGET_PROJECT_ROOT`.
-- 💻 **Sandboxed Terminal Execution**: Runs `execute_command`, `run_tests`, and `run_lint` with `shell=False`, stripped parent virtualenv variables, blocked shell chaining operators, and configurable command allowlists.
+- 🌿 **Safe Git Operations**: `git_status`, `git_diff`, `git_log`, `git_add`, and `git_commit` executed with `shell=False` and optional `repo_path`.
+- 💻 **Sandboxed Terminal Execution**: Runs `execute_command`, `run_tests`, and `run_lint` with `shell=False`, stripped parent virtualenv variables, blocked shell chaining operators, optional `cwd`, and configurable command allowlists.
 - 🩺 **Runtime Observability & Dependencies**: Inspects `pyproject.toml` dependencies (`inspect_dependencies`), parses service `.log` error blocks (`inspect_service_logs`), and probes `/health` / A2A agent cards (`check_services_health`).
 - 🌐 **Dual Transport**: Runs via `stdio` (`uvx`, default) or `streamable-http` (`--transport streamable-http --host 127.0.0.1 --port 8120`) with all logging routed strictly to `stderr`.
 
@@ -47,23 +46,21 @@ flowchart LR
     subgraph Server ["dev-tools-mcp (MCPServer 2.3+)"]
         Transport["stdio (uvx) / streamable-http"]
         FS["Filesystem (4)"]
+        Search["Live Search (2)\nripgrep + glob"]
         Git["Git (5)"]
         Term["Terminal (3)"]
         Deps["Dependencies (1)"]
         Obs["Observability (2)"]
-        Vec["Code Indexer (2)\nFTS5 + sqlite-vec + FastEmbed"]
-        Transport --> FS & Git & Term & Deps & Obs & Vec
+        Transport --> FS & Search & Git & Term & Deps & Obs
     end
 
-    subgraph Target ["Target Workspace"]
-        Repo["TARGET_PROJECT_ROOT"]
-        DB["data/code-index/code.db"]
+    subgraph Target ["Target Workspaces"]
+        Repo["ALLOWED_PROJECT_PATHS"]
         Logs["data/logs/*.log"]
     end
 
     Clients <-->|JSON-RPC / MCP| Transport
-    FS & Git & Term & Deps --> Repo
-    Vec --> DB
+    FS & Search & Git & Term & Deps --> Repo
     Obs --> Logs
 ```
 
@@ -163,8 +160,8 @@ uv run dev-tools-mcp --transport streamable-http --host 127.0.0.1 --port 8120
 | **Dependencies** | `inspect_dependencies` | — | Parses `pyproject.toml` core, optional, and dependency-group packages. |
 | **Observability** | `inspect_service_logs` | `service="", lines=150, errors_only=True` | Lists `.log` files or extracts error/warning blocks with context. |
 | | `check_services_health` | `services=None` | Probes `/health` (with A2A `agent-card.json` fallback) on configured services. |
-| **Code Search** | `search_code` | `query, limit=5, mode="hybrid", path_prefix=None` | Hybrid FTS5 BM25 + `sqlite-vec` RRF search (`hybrid`, `lexical`, `semantic`). |
-| | `refresh_code_index` | `lexical_only=True, background=True, force_reindex=False` | Incrementally updates `code.db` and `CODE_INDEX.md` using SHA-256 hashes. |
+| **Live Search** | `grep_search` | `query, path=None, glob=None, is_regex=False, case_sensitive=False, max_results=50, context_lines=0` | Live literal/regex search powered by `ripgrep` (with Python fallback) across allowed workspaces. |
+| | `find_files` | `pattern="*", path=None, max_results=100, include_hidden=False` | Finds files by filename or relative path glob while skipping build/cache directories. |
 
 ---
 
@@ -186,14 +183,7 @@ uv run dev-tools-mcp --transport streamable-http --host 127.0.0.1 --port 8120
 | Category | Variable | Default | Description |
 |---|---|---|---|
 | **Workspace** | `TARGET_PROJECT_ROOT` | Current working directory | Root directory for Git, terminal, and relative paths |
-| | `ALLOWED_PROJECT_PATHS` | `TARGET_PROJECT_ROOT,/tmp` | Comma-separated allowed roots for filesystem tools |
-| **Code Index** | `CODE_INDEX_DB_PATH` | `<TARGET_PROJECT_ROOT>/data/code-index/code.db` | SQLite FTS5 + `sqlite-vec` database path |
-| | `CODE_INDEX_MD_PATH` | `<TARGET_PROJECT_ROOT>/docs/CODE_INDEX.md` | Generated Markdown index summary path |
-| | `CODE_INDEX_ROOT` | `TARGET_PROJECT_ROOT` | Root directory scanned during indexing |
-| | `CODE_INDEX_EMBED_PROVIDER` | `fastembed` | Embedding backend: `fastembed`, `ollama`, or `none` |
-| | `CODE_INDEX_EMBED_MODEL` | `BAAI/bge-small-en-v1.5` | Embedding model identifier |
-| | `CODE_INDEX_EMBED_DIM` | `384` | Vector dimension (`384` for `bge-small`, `768` for `nomic-embed-text`) |
-| | `CODE_INDEX_AUTO_INCREMENTAL` | `true` | Enables automatic incremental refresh hints |
+| | `ALLOWED_PROJECT_PATHS` | `TARGET_PROJECT_ROOT,/tmp` | Comma-separated allowed roots for filesystem and search tools |
 | **Terminal** | `DEV_SHELL_TIMEOUT` | `120` | Default command timeout in seconds (capped at `300`) |
 | | `DEV_SHELL_MAX_OUTPUT_CHARS` | `20000` | Maximum captured `stdout`/`stderr` characters |
 | | `DEV_SHELL_ALLOWED_COMMANDS` | *(empty)* | Optional comma-separated executable allowlist |
