@@ -72,6 +72,7 @@ flowchart LR
 
 - [uv / uvx](https://docs.astral.sh/uv/) installed on your machine (`curl -LsSf https://astral.sh/uv/install.sh | sh`)
 - Python `>=3.11,<3.14` (automatically managed by `uvx`)
+- Optional: [ripgrep (`rg`)](https://github.com/BurntSushi/ripgrep) on `PATH` for ultra-fast `grep_search` (falls back automatically to pure Python when unavailable)
 
 ### Configuration by Client
 
@@ -89,13 +90,12 @@ Edit your `claude_desktop_config.json`:
     "dev-tools": {
       "command": "uvx",
       "args": [
-        "--from", "git+https://github.com/david-evaristo/dev-tools-mcp.git@v0.1.0",
+        "--from", "git+https://github.com/david-evaristo/dev-tools-mcp.git@v0.3.0",
         "dev-tools-mcp"
       ],
       "env": {
         "TARGET_PROJECT_ROOT": "/path/to/your/project",
-        "ALLOWED_PROJECT_PATHS": "/path/to/your/project,/tmp",
-        "CODE_INDEX_EMBED_PROVIDER": "fastembed"
+        "ALLOWED_PROJECT_PATHS": "/path/to/your/project,/tmp"
       }
     }
   }
@@ -111,7 +111,7 @@ Edit your `claude_desktop_config.json`:
 claude mcp add dev-tools -s user \
   --env TARGET_PROJECT_ROOT=/path/to/your/project \
   --env ALLOWED_PROJECT_PATHS=/path/to/your/project,/tmp \
-  -- uvx --from git+https://github.com/david-evaristo/dev-tools-mcp.git@v0.1.0 dev-tools-mcp
+  -- uvx --from git+https://github.com/david-evaristo/dev-tools-mcp.git@v0.3.0 dev-tools-mcp
 ```
 
 </details>
@@ -122,7 +122,7 @@ claude mcp add dev-tools -s user \
 In Cursor Settings > Features > MCP Servers:
 - **Name**: `dev-tools`
 - **Type**: `command`
-- **Command**: `uvx --from git+https://github.com/david-evaristo/dev-tools-mcp.git@v0.1.0 dev-tools-mcp`
+- **Command**: `uvx --from git+https://github.com/david-evaristo/dev-tools-mcp.git@v0.3.0 dev-tools-mcp`
 - Configure `TARGET_PROJECT_ROOT` and `ALLOWED_PROJECT_PATHS` in the environment settings.
 
 </details>
@@ -149,14 +149,14 @@ uv run dev-tools-mcp --transport streamable-http --host 127.0.0.1 --port 8120
 | | `edit_file_content` | `path, target, replacement` | Surgically replaces exact text; rejects accidental `N \| ` line-number prefixes. |
 | | `write_new_file` | `path, content, overwrite=False` | Creates a new file or overwrites when `overwrite=True`. |
 | | `list_project_tree` | `subpath=".", max_depth=2` | Lists directory structure ignoring `.git`, `.venv`, `node_modules`, etc. |
-| **Git** | `git_status` | — | Runs `git status -sb` in `TARGET_PROJECT_ROOT`. |
-| | `git_diff` | `cached=False, file_path=None` | Shows unstaged or staged diffs with configurable truncation. |
-| | `git_log` | `limit=5` | Returns recent commit history (`--oneline`). |
-| | `git_add` | `paths=None, all_changes=False` | Stages specific paths or all changes safely. |
-| | `git_commit` | `message, stage_all=False` | Creates a commit after validating staged changes. |
-| **Terminal** | `execute_command` | `command, timeout=None` | Runs a single command (`shell=False`) with env sanitization and safety checks. |
-| | `run_tests` | `test_target="tests", extra_args=""` | Runs `uv run pytest` and returns structured stdout/stderr diagnostics. |
-| | `run_lint` | `target=".", fix=False` | Runs `uv run ruff check` with optional `--fix`. |
+| **Git** | `git_status` | `repo_path=None` | Runs `git status -sb` in `repo_path` or `TARGET_PROJECT_ROOT`. |
+| | `git_diff` | `cached=False, file_path=None, repo_path=None` | Shows unstaged or staged diffs with configurable truncation. |
+| | `git_log` | `limit=5, repo_path=None` | Returns recent commit history (`--oneline`). |
+| | `git_add` | `paths=None, all_changes=False, repo_path=None` | Stages specific paths or all changes safely. |
+| | `git_commit` | `message, stage_all=False, repo_path=None` | Creates a commit after validating staged changes. |
+| **Terminal** | `execute_command` | `command, timeout=None, cwd=None` | Runs a single command (`shell=False`) with env sanitization and safety checks. |
+| | `run_tests` | `test_target="tests", extra_args="", cwd=None` | Runs `uv run pytest` and returns structured stdout/stderr diagnostics. |
+| | `run_lint` | `target=".", fix=False, cwd=None` | Runs `uv run ruff check` with optional `--fix`. |
 | **Dependencies** | `inspect_dependencies` | — | Parses `pyproject.toml` core, optional, and dependency-group packages. |
 | **Observability** | `inspect_service_logs` | `service="", lines=150, errors_only=True` | Lists `.log` files or extracts error/warning blocks with context. |
 | | `check_services_health` | `services=None` | Probes `/health` (with A2A `agent-card.json` fallback) on configured services. |
@@ -221,6 +221,6 @@ uvx --from . dev-tools-mcp --help
 ### Releasing
 
 ```bash
-git tag -a v0.1.0 -m "v0.1.0"
-git push origin v0.1.0
+git tag -a v0.3.0 -m "v0.3.0"
+git push origin v0.3.0
 ```
