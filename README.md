@@ -10,7 +10,7 @@
 [![PyPI version](https://img.shields.io/pypi/v/dev-tools-mcp.svg?color=blue)](https://pypi.org/project/dev-tools-mcp/)
 [![GitHub release](https://img.shields.io/github/v/release/david-evaristo/dev-tools-mcp?include_prereleases&color=orange)](https://github.com/david-evaristo/dev-tools-mcp/releases)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
-[![M8ven Score](https://m8ven.ai/api/agent-verify/badge?id=59ece34992f2bc57)](https://m8ven.ai/verified/verify?id=59ece34992f2bc57)
+[![M8ven Score](https://m8ven.ai/badge/mcp/david-evaristo/dev-tools-mcp)](https://m8ven.ai/mcp/david-evaristo/dev-tools-mcp?s=readme)
 
 **A lightweight, sandboxed MCP server exposing 17 filesystem, live `ripgrep` search, Git, safe terminal, dependency, and observability tools.**
 
