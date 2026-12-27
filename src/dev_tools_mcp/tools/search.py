@@ -11,7 +11,30 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from dev_tools_mcp.tools.filesystem import _validate_path, resolve_allowed_dir
+from dev_tools_mcp import config
+from dev_tools_mcp.tools.filesystem import (
+    _validate_path,
+    is_secret_file,
+    is_within_allowed_roots,
+    resolve_allowed_dir,
+)
+
+_SECRET_RIPGREP_GLOBS: tuple[str, ...] = (
+    "!.env",
+    "!*.pem",
+    "!*.key",
+    "!*.p12",
+    "!*.pfx",
+    "!*.jks",
+    "!*.keystore",
+    "!id_rsa",
+    "!id_dsa",
+    "!id_ecdsa",
+    "!id_ed25519",
+    "!.netrc",
+    "!.npmrc",
+    "!.pypirc",
+)
 
 DEFAULT_IGNORED_DIRS: frozenset[str] = frozenset(
     {
@@ -103,10 +126,14 @@ async def _grep_with_ripgrep(
     cmd.append("--case-sensitive" if case_sensitive else "--ignore-case")
     if context_lines > 0:
         cmd.extend(["--context", str(context_lines)])
+    allow_secrets = config.allow_secret_files()
     if glob and glob.strip():
         cmd.extend(["--glob", glob.strip()])
     for ignored in sorted(DEFAULT_IGNORED_DIRS):
         cmd.extend(["--glob", f"!{ignored}/**"])
+    if not allow_secrets:
+        for secret_glob in _SECRET_RIPGREP_GLOBS:
+            cmd.extend(["--glob", secret_glob])
 
     cmd.extend(["--", query, str(target)])
 
@@ -143,6 +170,15 @@ async def _grep_with_ripgrep(
         line_number = data.get("line_number")
         line_text = (data.get("lines") or {}).get("text", "")
         if not path_text or line_number is None:
+            continue
+        path_obj = Path(path_text)
+        try:
+            resolved_path = path_obj.resolve()
+        except OSError:
+            continue
+        if not is_within_allowed_roots(resolved_path):
+            continue
+        if not allow_secrets and (is_secret_file(path_obj) or is_secret_file(resolved_path)):
             continue
 
         if event_type == "match":
@@ -189,9 +225,13 @@ def _grep_with_python(
     except re.error as exc:
         return {"status": "error", "error": f"Invalid regex pattern: {exc}", "results": []}
 
+    allow_secrets = config.allow_secret_files()
     files_to_scan: list[Path] = []
     if target.is_file():
-        files_to_scan.append(target)
+        if is_within_allowed_roots(target) and (
+            allow_secrets or not (is_secret_file(target) or is_secret_file(target.resolve()))
+        ):
+            files_to_scan.append(target)
     else:
         for directory, dirnames, filenames in os.walk(target):
             dirnames[:] = sorted(
@@ -199,6 +239,16 @@ def _grep_with_python(
             )
             for fname in sorted(filenames):
                 fpath = Path(directory) / fname
+                try:
+                    resolved_fpath = fpath.resolve()
+                except OSError:
+                    continue
+                if not is_within_allowed_roots(resolved_fpath):
+                    continue
+                if not allow_secrets and (
+                    is_secret_file(fpath) or is_secret_file(resolved_fpath)
+                ):
+                    continue
                 rel = _format_rel_path(fpath, base_root)
                 if glob and not _matches_pattern(rel, fname, glob):
                     continue
@@ -328,6 +378,7 @@ def _find_files_sync(
     matches: list[str] = []
     truncated = False
 
+    allow_secrets = config.allow_secret_files()
     for directory, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(
             d
@@ -338,6 +389,16 @@ def _find_files_sync(
             if not include_hidden and fname.startswith("."):
                 continue
             fpath = Path(directory) / fname
+            try:
+                resolved_fpath = fpath.resolve()
+            except OSError:
+                continue
+            if not is_within_allowed_roots(resolved_fpath):
+                continue
+            if not allow_secrets and (
+                is_secret_file(fpath) or is_secret_file(resolved_fpath)
+            ):
+                continue
             rel = _format_rel_path(fpath, root)
             if _matches_pattern(rel, fname, pattern):
                 if len(matches) >= max_results:

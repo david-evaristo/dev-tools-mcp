@@ -8,6 +8,9 @@ import os
 import sys
 
 from mcp.server.mcpserver import MCPServer
+from mcp.types import Icon
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 from dev_tools_mcp import __version__
 from dev_tools_mcp.tools.dependencies import inspect_dependencies
@@ -36,6 +39,35 @@ from dev_tools_mcp.tools.terminal import (
     execute_command,
     run_lint,
     run_tests,
+)
+
+REPO_URL = "https://github.com/david-evaristo/dev-tools-mcp"
+ICON_URL = (
+    "https://raw.githubusercontent.com/david-evaristo/dev-tools-mcp/main/docs/assets/logo-96.png"
+)
+
+SERVER_INSTRUCTIONS = (
+    "Sandboxed MCP server exposing 17 software engineering tools across 6 domains:\n"
+    "- Filesystem: read_file_range, edit_file_content, write_new_file, list_project_tree\n"
+    "- Live Search: grep_search, find_files\n"
+    "- Git: git_status, git_diff, git_log, git_add, git_commit\n"
+    "- Terminal: execute_command, run_tests, run_lint\n"
+    "- Dependencies: inspect_dependencies\n"
+    "- Observability: inspect_service_logs, check_services_health\n\n"
+    "Operational rules:\n"
+    "1. All paths and working directories are sandboxed to ALLOWED_PROJECT_PATHS "
+    "(defaulting to TARGET_PROJECT_ROOT).\n"
+    "2. Pass repo_path (git_*, inspect_dependencies) or cwd (execute_command, run_tests, run_lint) "
+    "when operating across multiple repositories, and always verify the returned cwd field.\n"
+    "3. Prefer read_file_range with start_line/end_line and NEVER copy 'N | ' line-number prefixes "
+    "into edit_file_content.\n"
+    "4. execute_command runs a single command with shell=False (no &&, ||, ;, |, >, or newlines); "
+    "configure DEV_SHELL_ALLOWED_COMMANDS as the primary allowlist in strict environments.\n"
+    "5. Secret files (.env, .env.*, private keys) are blocked by default (preserving .env.example) "
+    "unless DEV_ALLOW_SECRET_FILES=true is explicitly set.\n"
+    "6. Troubleshooting: ensure TARGET_PROJECT_ROOT and ALLOWED_PROJECT_PATHS include your target "
+    "workspace, ripgrep (rg) is optional (Python fallback included), DEV_LOG_DIR must sit inside "
+    "ALLOWED_PROJECT_PATHS, and DEV_HEALTH_ENDPOINTS configures HTTP(S) probes for check_services_health."
 )
 
 ALL_TOOLS = (
@@ -74,15 +106,26 @@ def create_server() -> MCPServer:
     """Create and configure the dev-tools-mcp MCPServer instance."""
     server = MCPServer(
         name="dev-tools-mcp",
+        title="Dev Tools MCP Server",
         version=__version__,
-        instructions=(
-            "Standalone MCP server for software engineering workflows: "
-            "filesystem inspection and editing, live code search (ripgrep/glob), Git operations, "
-            "safe terminal execution, Python dependency inspection, and service observability."
-        ),
+        website_url=REPO_URL,
+        icons=[Icon(src=ICON_URL, mime_type="image/png", sizes=["96x96"])],
+        instructions=SERVER_INSTRUCTIONS,
     )
     for fn in ALL_TOOLS:
         server.tool()(fn)
+
+    @server.custom_route("/health", methods=["GET"])  # type: ignore[untyped-decorator]
+    async def health_check(_request: Request) -> JSONResponse:
+        return JSONResponse(
+            {
+                "status": "ok",
+                "server": "dev-tools-mcp",
+                "version": __version__,
+                "tools": len(ALL_TOOLS),
+            }
+        )
+
     return server
 
 

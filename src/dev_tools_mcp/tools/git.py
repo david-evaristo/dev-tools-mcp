@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import subprocess
+import subprocess  # nosec B404
 from typing import Any
 
 from dev_tools_mcp import config
@@ -18,7 +18,7 @@ def _run_git(args: list[str], repo_path: str | None = None) -> dict[str, Any]:
         return {"status": "error", "error": str(exc)}
 
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # nosec B603 B607
             ["git", *args],
             cwd=str(cwd),
             capture_output=True,

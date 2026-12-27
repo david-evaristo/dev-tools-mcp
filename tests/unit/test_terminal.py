@@ -10,6 +10,7 @@ from dev_tools_mcp.tools import terminal
 
 def test_execute_command_blocks_shell_chaining(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(config, "TARGET_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setattr(config, "ALLOWED_PROJECT_PATHS", [str(tmp_path)])
 
     res_and = terminal.execute_command('git add . && git commit -m "test"')
     assert res_and["status"] == "error"
@@ -22,34 +23,120 @@ def test_execute_command_blocks_shell_chaining(tmp_path: Path, monkeypatch) -> N
 
 def test_execute_command_blocks_dangerous_and_inline_python(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(config, "TARGET_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setattr(config, "ALLOWED_PROJECT_PATHS", [str(tmp_path)])
+    monkeypatch.setattr(config, "DEV_SHELL_ALLOWED_COMMANDS", set())
 
-    res_rm = terminal.execute_command("rm -rf /tmp/something")
-    assert res_rm["status"] == "forbidden"
+    blocked_cmds = [
+        "rm -rf /tmp/something",
+        "python3 -c 'print(1)'",
+        "python3 -c'print(1)'",
+        "python3 -uc 'print(1)'",
+        "python3.13 -c 'print(1)'",
+        "uv run python -c 'print(1)'",
+        "uv run --with foo python3.13 -c 'print(1)'",
+        "uv run --from foo rm -rf /tmp/x",
+        "uv tool run --from foo rm -rf /tmp/x",
+        "uvx --from foo rm -rf /tmp/x",
+        "poetry run python -c 'print(1)'",
+        "pipenv run rm -rf /tmp/x",
+        "pdm run rm -rf /tmp/x",
+        "hatch run rm -rf /tmp/x",
+        "nohup rm -rf /tmp/x",
+        "nice -n 5 rm -rf /tmp/x",
+        "timeout -- 5 rm -rf /tmp/x",
+        "env FOO=1 rm -rf /tmp/x",
+        'env -S "rm -rf /tmp/x"',
+        'env --split-string="rm -rf /tmp/x"',
+        "node -e 'console.log(1)'",
+        "node -e'console.log(1)'",
+        "node --eval='console.log(1)'",
+        "perl -e'print 1'",
+        "ruby -e'puts 1'",
+        "php -r'echo 1'",
+        "bash -lc 'echo hi'",
+        "find . -delete",
+        "find . -exec echo {} +",
+    ]
+    for cmd in blocked_cmds:
+        res = terminal.execute_command(cmd)
+        assert res["status"] == "forbidden", f"Expected '{cmd}' to be forbidden, got {res}"
 
-    res_py = terminal.execute_command("python3 -c 'print(1)'")
-    assert res_py["status"] == "forbidden"
+    # Verify _validate_command_safety also blocks php -r with a trailing semicolon.
+    assert terminal._validate_command_safety(["php", "-recho 1;"]) is not None
 
 
-def test_sanitized_env_strips_virtualenv_vars(monkeypatch) -> None:
-    monkeypatch.setenv("VIRTUAL_ENV", "/some/dev-agent/.venv")
-    monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", "/some/dev-agent/.venv")
-    monkeypatch.setenv("VIRTUAL_ENV_PROMPT", "(dev-agent)")
-    monkeypatch.setenv("PYTHONPATH", "/some/dev-agent")
+def test_validate_command_safety_enforces_allowlist_on_wrapped_commands(monkeypatch) -> None:
+    monkeypatch.setattr(config, "DEV_SHELL_ALLOWED_COMMANDS", {"git", "uv", "pytest", "ruff"})
+
+    assert terminal._validate_command_safety(["uv", "run", "pytest", "tests/unit"]) is None
+    assert terminal._validate_command_safety(["uv", "run", "ruff", "check", "."]) is None
+
+    for disallowed in (
+        ["curl", "http://example.com"],
+        ["uv", "run", "curl", "http://example.com"],
+        ["uv", "run", "cat", ".env"],
+        ["uv", "run", "--from", "pkg", "curl", "http://example.com"],
+    ):
+        err = terminal._validate_command_safety(disallowed)
+        assert err is not None, f"Expected {disallowed} to be rejected by allowlist"
+        assert "not in the allowed commands list" in err
+
+
+def test_validate_command_safety_allows_safe_commands(monkeypatch) -> None:
+    monkeypatch.setattr(config, "DEV_SHELL_ALLOWED_COMMANDS", set())
+    for safe_cmd in (
+        ["uv", "run", "pytest", "tests/unit"],
+        ["python3", "-m", "pytest"],
+        ["python3", "-Wonce", "-m", "pytest"],
+        ["node", "-r", "dotenv/config", "app.js"],
+        ["php", "-f", "index.php"],
+        ["env", "-uSECRET", "echo", "ok"],
+        ["find", ".", "-name", "*.py"],
+    ):
+        assert terminal._validate_command_safety(safe_cmd) is None, f"Should allow {safe_cmd}"
+
+
+def test_sanitized_env_strips_virtualenv_and_sensitive_vars(monkeypatch) -> None:
+    monkeypatch.setenv("VIRTUAL_ENV", "/some/env/.venv")
+    monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", "/some/env/.venv")
+    monkeypatch.setenv("VIRTUAL_ENV_PROMPT", "(env)")
+    monkeypatch.setenv("PYTHONPATH", "/some/env")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-123")
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp-test-456")
+    monkeypatch.setenv("DATABASE_URL", "postgres://user:pass@localhost/db")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "aws-secret")
+    monkeypatch.setenv("PWD", "/workspace/project")
 
     env = terminal._sanitized_env()
-    assert "VIRTUAL_ENV" not in env
-    assert "UV_PROJECT_ENVIRONMENT" not in env
-    assert "VIRTUAL_ENV_PROMPT" not in env
-    assert "PYTHONPATH" not in env
+    for stripped in (
+        "VIRTUAL_ENV",
+        "UV_PROJECT_ENVIRONMENT",
+        "VIRTUAL_ENV_PROMPT",
+        "PYTHONPATH",
+        "OPENAI_API_KEY",
+        "GITHUB_TOKEN",
+        "DATABASE_URL",
+        "AWS_SECRET_ACCESS_KEY",
+    ):
+        assert stripped not in env
+
+    assert "PATH" in env
+    assert env.get("PWD") == "/workspace/project"
 
 
 def test_execute_command_runs_echo(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(config, "TARGET_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setattr(config, "ALLOWED_PROJECT_PATHS", [str(tmp_path)])
     res = terminal.execute_command("echo hello-mcp")
     assert res["status"] == "ok"
     assert res["returncode"] == 0
     assert res["cwd"] == str(tmp_path.resolve())
     assert "hello-mcp" in res["stdout"]
+
+    # Negative timeout clamps cleanly to >= 1s instead of failing.
+    res_neg = terminal.execute_command("echo ok", timeout=-5)
+    assert res_neg["status"] == "ok"
+    assert "ok" in res_neg["stdout"]
 
 
 def test_terminal_custom_cwd_and_sandbox_validation(tmp_path: Path, monkeypatch) -> None:

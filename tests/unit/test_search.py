@@ -36,7 +36,10 @@ def sample_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         encoding="utf-8",
     )
     (repo / "README.md").write_text("# Sample Repo\nUses verify_token for auth.\n", encoding="utf-8")
+    (repo / ".env").write_text("SECRET=verify_token\n", encoding="utf-8")
     (repo / ".env.local").write_text("SECRET=verify_token\n", encoding="utf-8")
+    (repo / ".env.example").write_text("SECRET=verify_token_example\n", encoding="utf-8")
+    (repo / "server.key").write_text("verify_token\n", encoding="utf-8")
     (repo / ".git" / "config").write_text("verify_token\n", encoding="utf-8")
     (repo / "__pycache__" / "auth.pyc").write_bytes(b"\x00\x01verify_token")
 
@@ -106,7 +109,11 @@ async def test_grep_search_validation_errors(sample_workspace: Path, tmp_path: P
 
 
 @pytest.mark.asyncio
-async def test_find_files_patterns_and_ignores(sample_workspace: Path) -> None:
+async def test_find_files_patterns_and_ignores(
+    sample_workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DEV_ALLOW_SECRET_FILES", raising=False)
+
     py_res = await search.find_files("*.py")
     assert py_res["status"] == "ok"
     assert py_res["files"] == [
@@ -122,8 +129,60 @@ async def test_find_files_patterns_and_ignores(sample_workspace: Path) -> None:
     hidden_off = await search.find_files(".env*")
     assert hidden_off["files"] == []
 
+    # Secret files stay blocked even with include_hidden=True; .env.example remains visible.
     hidden_on = await search.find_files(".env*", include_hidden=True)
-    assert hidden_on["files"] == [".env.local"]
+    assert hidden_on["files"] == [".env.example"]
+
+    key_res = await search.find_files("*.key")
+    assert key_res["files"] == []
+
+    monkeypatch.setenv("DEV_ALLOW_SECRET_FILES", "true")
+    hidden_opt_in = await search.find_files(".env*", include_hidden=True)
+    assert hidden_opt_in["files"] == [".env", ".env.example", ".env.local"]
+
+
+@pytest.mark.asyncio
+async def test_grep_search_blocks_secret_files_by_default(
+    sample_workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DEV_ALLOW_SECRET_FILES", raising=False)
+
+    # Direct target on .env / .env.local is blocked by _validate_path.
+    direct = await search.grep_search("verify_token", path=".env")
+    assert direct["status"] == "error"
+    assert "sensitive file" in direct["error"]
+
+    # Ripgrep path filters out .env/.env.local and *.key while preserving .env.example.
+    rg_res = await search.grep_search("verify_token", glob=".env*")
+    assert rg_res["status"] == "ok"
+    rg_files = {r["file"] for r in rg_res["results"]}
+    assert ".env" not in rg_files
+    assert ".env.local" not in rg_files
+    assert ".env.example" in rg_files
+
+    rg_key = await search.grep_search("verify_token", glob="*.key")
+    assert rg_key["status"] == "ok"
+    assert rg_key["results"] == []
+
+    # Python fallback also skips secret files and preserves .env.example.
+    monkeypatch.setattr(search.shutil, "which", lambda _name: None)
+    py_res = await search.grep_search("verify_token")
+    assert py_res["status"] == "ok"
+    assert py_res["engine"] == "python"
+    py_files = {r["file"] for r in py_res["results"]}
+    assert ".env" not in py_files
+    assert ".env.local" not in py_files
+    assert "server.key" not in py_files
+    assert ".env.example" in py_files
+
+    # Opt-in exposes .env and .env.local.
+    monkeypatch.setenv("DEV_ALLOW_SECRET_FILES", "true")
+    opt_in = await search.grep_search("verify_token", glob=".env*")
+    assert opt_in["status"] == "ok"
+    opt_in_files = {r["file"] for r in opt_in["results"]}
+    assert ".env" in opt_in_files
+    assert ".env.local" in opt_in_files
+    assert ".env.example" in opt_in_files
 
 
 @pytest.mark.asyncio
@@ -140,3 +199,39 @@ async def test_find_files_max_results_and_blocked_path(
     blocked = await search.find_files("*", path=str(outside))
     assert blocked["status"] == "error"
     assert "Access denied" in blocked["error"]
+
+
+@pytest.mark.asyncio
+async def test_search_skips_symlink_escapes_and_symlinked_secrets(
+    sample_workspace: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DEV_ALLOW_SECRET_FILES", raising=False)
+    outside = tmp_path / "outside_secret"
+    outside.mkdir()
+    outside_file = outside / "secret_outside.txt"
+    outside_file.write_text("verify_token LEAK_OUTSIDE\n", encoding="utf-8")
+
+    (sample_workspace / "escape_link.txt").symlink_to(outside_file)
+    (sample_workspace / "env_alias.txt").symlink_to(sample_workspace / ".env")
+
+    # find_files skips both outside symlink and symlink to .env.
+    found = await search.find_files("*.txt")
+    assert found["status"] == "ok"
+    assert "escape_link.txt" not in found["files"]
+    assert "env_alias.txt" not in found["files"]
+
+    # grep_search with ripgrep (if installed) skips both symlinks.
+    rg_res = await search.grep_search("verify_token", glob="*.txt")
+    assert rg_res["status"] == "ok"
+    rg_files = {r["file"] for r in rg_res["results"]}
+    assert "escape_link.txt" not in rg_files
+    assert "env_alias.txt" not in rg_files
+
+    # grep_search with Python fallback skips both symlinks.
+    monkeypatch.setattr(search.shutil, "which", lambda _name: None)
+    py_res = await search.grep_search("verify_token", glob="*.txt")
+    assert py_res["status"] == "ok"
+    assert py_res["engine"] == "python"
+    py_files = {r["file"] for r in py_res["results"]}
+    assert "escape_link.txt" not in py_files
+    assert "env_alias.txt" not in py_files

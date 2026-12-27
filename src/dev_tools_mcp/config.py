@@ -8,16 +8,14 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
-ENV_FILE = Path(os.getenv("DEV_AGENT_ENV_FILE", str(BASE_DIR / ".env")))
+ENV_FILE = Path(os.getenv("DEV_MCP_ENV_FILE", str(BASE_DIR / ".env")))
 load_dotenv(ENV_FILE, override=False)
 
 
-def env_bool(name: str, default: bool = True) -> bool:
-    """Parse a boolean environment variable."""
-    raw = os.getenv(name)
-    if raw is None:
-        return default
-    return raw.strip().lower() not in {"0", "false", "no", "off"}
+def allow_secret_files() -> bool:
+    """Return True only when DEV_ALLOW_SECRET_FILES is explicitly enabled."""
+    raw = os.getenv("DEV_ALLOW_SECRET_FILES", "")
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _resolve_path(value: str, base_dir: Path) -> str:

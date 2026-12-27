@@ -1,3 +1,8 @@
-"""Standalone MCP server for software engineering tools."""
+"""Standalone MCP server for sandboxed software engineering tools."""
 
-__version__ = "0.3.0"
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    __version__ = version("dev-tools-mcp")
+except PackageNotFoundError:
+    __version__ = "0.0.0-dev"

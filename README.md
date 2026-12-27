@@ -1,16 +1,20 @@
 <div align="center">
 
-# 🛠️ Dev Tools Model Context Protocol (MCP) Server
+<img src="https://raw.githubusercontent.com/david-evaristo/dev-tools-mcp/main/docs/assets/logo-96.png" alt="dev-tools-mcp logo" width="96" height="96" />
+
+# Dev Tools MCP Server
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![MCP SDK](https://img.shields.io/badge/MCP_SDK-2.3+-00ADD8.svg)](https://modelcontextprotocol.io/)
-[![ripgrep](https://img.shields.io/badge/search-ripgrep%20%2B%20glob-green.svg)](https://github.com/BurntSushi/ripgrep)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+[![PyPI version](https://img.shields.io/pypi/v/dev-tools-mcp.svg?color=blue)](https://pypi.org/project/dev-tools-mcp/)
+[![GitHub release](https://img.shields.io/github/v/release/david-evaristo/dev-tools-mcp?include_prereleases&color=orange)](https://github.com/david-evaristo/dev-tools-mcp/releases)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
-[![GitHub release](https://img.shields.io/github/v/tag/david-evaristo/dev-tools-mcp?color=purple&label=version)](https://github.com/david-evaristo/dev-tools-mcp/tags)
+[![M8ven Score](https://m8ven.ai/badge/mcp/david-evaristo/dev-tools-mcp)](https://m8ven.ai/mcp/david-evaristo/dev-tools-mcp?s=readme)
 
-**A lightweight, standalone MCP server providing sandboxed filesystem, live code search (`ripgrep` + `glob`), Git, terminal, dependency, and observability tools.**
+**A lightweight, sandboxed MCP server exposing 17 filesystem, live `ripgrep` search, Git, safe terminal, dependency, and observability tools.**
 
-[Features](#-key-features) • [Architecture](#-architecture) • [Quickstart](#-quickstart) • [Tools](#-tools-17) • [Security](#-security--isolation) • [Configuration](#-configuration) • [Development](#-development--testing)
+[Features](#-key-features) • [Architecture](#-architecture) • [Quickstart](#-quickstart) • [Tools](#-tools-17) • [Security](#-security-architecture) • [Configuration](#-configuration) • [Skill](#-official-agent-skill) • [Development](#-development--contributing) • [License](#-license)
 
 </div>
 
@@ -18,18 +22,20 @@
 
 ## ⚡ Overview
 
-The **Dev Tools MCP Server** (`dev-tools-mcp`) exposes 17 software engineering tools over the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/), allowing AI coding agents (such as **Google ADK**, **Claude Code**, **Claude Desktop**, and **Cursor**) to inspect, search live on disk, edit, test, and commit code across allowed workspaces with zero indexing lag and minimal dependencies.
+The **Dev Tools MCP Server** (`dev-tools-mcp`) exposes 17 software engineering tools over the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) for **Claude Desktop**, **Claude Code**, **Cursor**, **Google ADK**, and multi-agent HTTP workflows.
+
+Unlike generic local wrappers, its value lies in **explicit isolation and safety boundaries**: strict `ALLOWED_PROJECT_PATHS` sandboxing, default blocking of `.env` and private key files, `shell=False` command execution with sensitive environment filtering and wrapper inspection, and full support for **shell-less clients** (like Claude Desktop) or shared **Streamable HTTP** deployments.
 
 ---
 
 ## ✨ Key Features
 
-- 🔍 **Live Code Discovery (`grep_search` + `find_files`)**: Powered by `ripgrep` (`rg`, with pure-Python fallback) and `glob` over the live filesystem — always 100% up-to-date, zero vector DB/embedding overhead, and native multi-repository support via `path`.
-- 📁 **Token-Efficient Filesystem Tools**: Partial line-range reading (`read_file_range`), surgical search-and-replace editing (`edit_file_content`) with line-number prefix protection, safe file creation (`write_new_file`), and filtered tree listing (`list_project_tree`).
-- 🌿 **Safe Git Operations**: `git_status`, `git_diff`, `git_log`, `git_add`, and `git_commit` executed with `shell=False` and optional `repo_path`.
-- 💻 **Sandboxed Terminal Execution**: Runs `execute_command`, `run_tests`, and `run_lint` with `shell=False`, stripped parent virtualenv variables, blocked shell chaining operators, optional `cwd`, and configurable command allowlists.
-- 🩺 **Runtime Observability & Dependencies**: Inspects `pyproject.toml` dependencies (`inspect_dependencies`), parses service `.log` error blocks (`inspect_service_logs`), and probes `/health` / A2A agent cards (`check_services_health`).
-- 🌐 **Dual Transport**: Runs via `stdio` (`uvx`, default) or `streamable-http` (`--transport streamable-http --host 127.0.0.1 --port 8120`) with all logging routed strictly to `stderr`.
+- 🔍 **Live Code Discovery (`grep_search` + `find_files`)**: Powered by `ripgrep` (`rg`, with pure-Python fallback) and `glob` directly over disk — zero indexing lag, multi-repo `path` support, and secret-file filtering enabled by default.
+- 📁 **Token-Efficient Filesystem Tools**: Partial line-range reading (`read_file_range`), surgical search-and-replace editing (`edit_file_content`) with accidental `N | ` line-number prefix rejection, safe file creation (`write_new_file`), and filtered tree listing (`list_project_tree`).
+- 🌿 **Safe Multi-Repo Git Operations**: `git_status`, `git_diff`, `git_log`, `git_add`, and `git_commit` run with `shell=False`, accept optional `repo_path`, and always return the resolved `cwd`.
+- 💻 **Sandboxed Terminal Execution**: Runs `execute_command`, `run_tests`, and `run_lint` with `shell=False`, virtualenv and credential env stripping, wrapper unwrapping (`env`, `nohup`, `nice`, `timeout`, `uv/poetry/pipenv/pdm/hatch run`), optional `cwd`, and `DEV_SHELL_ALLOWED_COMMANDS` allowlisting.
+- 🩺 **Dependencies & Runtime Observability**: Parses `pyproject.toml` across repositories (`inspect_dependencies(repo_path=...)`), inspects `.log` files safely inside `ALLOWED_PROJECT_PATHS` (`inspect_service_logs`), and probes configured `http`/`https` endpoints (`check_services_health`).
+- 🌐 **Dual Transport & Health Route**: Runs via `stdio` (`uvx dev-tools-mcp`, default) or `streamable-http` (`127.0.0.1:8120`) with a built-in `GET /health` endpoint and logging routed strictly to `stderr`.
 
 ---
 
@@ -38,13 +44,13 @@ The **Dev Tools MCP Server** (`dev-tools-mcp`) exposes 17 software engineering t
 ```mermaid
 flowchart LR
     subgraph Clients ["MCP Clients"]
-        ADK["Google ADK Agents"]
-        CC["Claude Code / Desktop"]
-        CR["Cursor / IDEs"]
+        CD["Claude Desktop"]
+        CC["Claude Code / Cursor"]
+        ADK["ADK / Remote HTTP Agents"]
     end
 
     subgraph Server ["dev-tools-mcp (MCPServer 2.3+)"]
-        Transport["stdio (uvx) / streamable-http"]
+        Transport["stdio (uvx) / streamable-http (+ /health)"]
         FS["Filesystem (4)"]
         Search["Live Search (2)\nripgrep + glob"]
         Git["Git (5)"]
@@ -54,14 +60,15 @@ flowchart LR
         Transport --> FS & Search & Git & Term & Deps & Obs
     end
 
-    subgraph Target ["Target Workspaces"]
+    subgraph Target ["Sandboxed Workspaces"]
         Repo["ALLOWED_PROJECT_PATHS"]
-        Logs["data/logs/*.log"]
+        Logs["DEV_LOG_DIR (*.log)"]
+        Health["DEV_HEALTH_ENDPOINTS (http/https)"]
     end
 
     Clients <-->|JSON-RPC / MCP| Transport
     FS & Search & Git & Term & Deps --> Repo
-    Obs --> Logs
+    Obs --> Logs & Health
 ```
 
 ---
@@ -70,16 +77,16 @@ flowchart LR
 
 ### Prerequisites
 
-- [uv / uvx](https://docs.astral.sh/uv/) installed on your machine (`curl -LsSf https://astral.sh/uv/install.sh | sh`)
-- Python `>=3.11,<3.14` (automatically managed by `uvx`)
-- Optional: [ripgrep (`rg`)](https://github.com/BurntSushi/ripgrep) on `PATH` for ultra-fast `grep_search` (falls back automatically to pure Python when unavailable)
+- [uv / uvx](https://docs.astral.sh/uv/) installed (`curl -LsSf https://astral.sh/uv/install.sh | sh`)
+- Python `>=3.11,<3.14` (automatically provisioned by `uvx`)
+- Optional: [ripgrep (`rg`)](https://github.com/BurntSushi/ripgrep) on `PATH` for ultra-fast `grep_search` (falls back automatically to pure Python)
 
 ### Configuration by Client
 
 <details open>
 <summary><b>Claude Desktop</b></summary>
 
-Edit your `claude_desktop_config.json`:
+Edit `claude_desktop_config.json`:
 - **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
 - **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
 - **Linux**: `~/.config/Claude/claude_desktop_config.json`
@@ -87,15 +94,12 @@ Edit your `claude_desktop_config.json`:
 ```json
 {
   "mcpServers": {
-    "dev-tools": {
+    "dev-tools-mcp": {
       "command": "uvx",
-      "args": [
-        "--from", "git+https://github.com/david-evaristo/dev-tools-mcp.git@v0.3.0",
-        "dev-tools-mcp"
-      ],
+      "args": ["dev-tools-mcp"],
       "env": {
         "TARGET_PROJECT_ROOT": "/path/to/your/project",
-        "ALLOWED_PROJECT_PATHS": "/path/to/your/project,/tmp"
+        "ALLOWED_PROJECT_PATHS": "/path/to/your/project"
       }
     }
   }
@@ -108,10 +112,10 @@ Edit your `claude_desktop_config.json`:
 <summary><b>Claude Code (CLI)</b></summary>
 
 ```bash
-claude mcp add dev-tools -s user \
+claude mcp add dev-tools-mcp -s user \
   --env TARGET_PROJECT_ROOT=/path/to/your/project \
-  --env ALLOWED_PROJECT_PATHS=/path/to/your/project,/tmp \
-  -- uvx --from git+https://github.com/david-evaristo/dev-tools-mcp.git@v0.3.0 dev-tools-mcp
+  --env ALLOWED_PROJECT_PATHS=/path/to/your/project \
+  -- uvx dev-tools-mcp
 ```
 
 </details>
@@ -120,21 +124,28 @@ claude mcp add dev-tools -s user \
 <summary><b>Cursor & Other MCP Clients</b></summary>
 
 In Cursor Settings > Features > MCP Servers:
-- **Name**: `dev-tools`
+- **Name**: `dev-tools-mcp`
 - **Type**: `command`
-- **Command**: `uvx --from git+https://github.com/david-evaristo/dev-tools-mcp.git@v0.3.0 dev-tools-mcp`
-- Configure `TARGET_PROJECT_ROOT` and `ALLOWED_PROJECT_PATHS` in the environment settings.
+- **Command**: `uvx dev-tools-mcp`
+- Set `TARGET_PROJECT_ROOT` and `ALLOWED_PROJECT_PATHS` in the server environment.
 
 </details>
 
 <details>
-<summary><b>Running via Streamable HTTP Mode</b></summary>
+<summary><b>Streamable HTTP Mode (+ `/health`)</b></summary>
 
-Start the server independently over Streamable HTTP:
+Run as a shared local HTTP server:
 
 ```bash
 TARGET_PROJECT_ROOT=/path/to/your/project \
-uv run dev-tools-mcp --transport streamable-http --host 127.0.0.1 --port 8120
+ALLOWED_PROJECT_PATHS=/path/to/your/project \
+uvx dev-tools-mcp --transport streamable-http --host 127.0.0.1 --port 8120
+```
+
+Verify readiness:
+
+```bash
+curl http://127.0.0.1:8120/health
 ```
 
 </details>
@@ -145,36 +156,40 @@ uv run dev-tools-mcp --transport streamable-http --host 127.0.0.1 --port 8120
 
 | Domain | Tool | Parameters | Description |
 |---|---|---|---|
-| **Filesystem** | `read_file_range` | `path, start_line=1, end_line=None` | Reads a specific line range with `N \| ` prefixes for token efficiency. |
-| | `edit_file_content` | `path, target, replacement` | Surgically replaces exact text; rejects accidental `N \| ` line-number prefixes. |
-| | `write_new_file` | `path, content, overwrite=False` | Creates a new file or overwrites when `overwrite=True`. |
+| **Filesystem** | `read_file_range` | `path, start_line=1, end_line=None` | Reads a line range with `N \| ` prefixes for token efficiency. |
+| | `edit_file_content` | `path, target, replacement` | Surgically replaces exact text; rejects accidental `N \| ` prefixes. |
+| | `write_new_file` | `path, content, overwrite=False` | Creates a file or overwrites when `overwrite=True`. |
 | | `list_project_tree` | `subpath=".", max_depth=2` | Lists directory structure ignoring `.git`, `.venv`, `node_modules`, etc. |
+| **Live Search** | `grep_search` | `query, path=None, glob=None, is_regex=False, case_sensitive=False, max_results=50, context_lines=0` | Live literal/regex search via `ripgrep` (with Python fallback). |
+| | `find_files` | `pattern="*", path=None, max_results=100, include_hidden=False` | Glob file search skipping caches and secret files by default. |
 | **Git** | `git_status` | `repo_path=None` | Runs `git status -sb` in `repo_path` or `TARGET_PROJECT_ROOT`. |
-| | `git_diff` | `cached=False, file_path=None, repo_path=None` | Shows unstaged or staged diffs with configurable truncation. |
+| | `git_diff` | `cached=False, file_path=None, repo_path=None` | Shows unstaged or staged diffs with truncation limits. |
 | | `git_log` | `limit=5, repo_path=None` | Returns recent commit history (`--oneline`). |
 | | `git_add` | `paths=None, all_changes=False, repo_path=None` | Stages specific paths or all changes safely. |
 | | `git_commit` | `message, stage_all=False, repo_path=None` | Creates a commit after validating staged changes. |
-| **Terminal** | `execute_command` | `command, timeout=None, cwd=None` | Runs a single command (`shell=False`) with env sanitization and safety checks. |
-| | `run_tests` | `test_target="tests", extra_args="", cwd=None` | Runs `uv run pytest` and returns structured stdout/stderr diagnostics. |
+| **Terminal** | `execute_command` | `command, timeout=None, cwd=None` | Executes a single command (`shell=False`) with env sanitization and safety checks. |
+| | `run_tests` | `test_target="tests", extra_args="", cwd=None` | Runs `uv run pytest` and returns structured diagnostics. |
 | | `run_lint` | `target=".", fix=False, cwd=None` | Runs `uv run ruff check` with optional `--fix`. |
-| **Dependencies** | `inspect_dependencies` | — | Parses `pyproject.toml` core, optional, and dependency-group packages. |
-| **Observability** | `inspect_service_logs` | `service="", lines=150, errors_only=True` | Lists `.log` files or extracts error/warning blocks with context. |
-| | `check_services_health` | `services=None` | Probes `/health` (with A2A `agent-card.json` fallback) on configured services. |
-| **Live Search** | `grep_search` | `query, path=None, glob=None, is_regex=False, case_sensitive=False, max_results=50, context_lines=0` | Live literal/regex search powered by `ripgrep` (with Python fallback) across allowed workspaces. |
-| | `find_files` | `pattern="*", path=None, max_results=100, include_hidden=False` | Finds files by filename or relative path glob while skipping build/cache directories. |
+| **Dependencies** | `inspect_dependencies` | `repo_path=None` | Parses `pyproject.toml` core, optional, and dependency-group packages in `repo_path` or `TARGET_PROJECT_ROOT`. |
+| **Observability** | `inspect_service_logs` | `service="", lines=150, errors_only=True` | Lists `.log` files or extracts error/warning blocks inside `DEV_LOG_DIR`. |
+| | `check_services_health` | `services=None` | Probes `/health` (with agent-card fallback) on `http`/`https` endpoints in `DEV_HEALTH_ENDPOINTS`. |
 
 ---
 
-## 🔒 Security & Isolation
+## 🔒 Security Architecture
 
 > [!IMPORTANT]
-> All filesystem and execution tools enforce strict workspace boundaries and avoid shell interpolation.
+> All filesystem, search, dependency, log, Git, and terminal tools enforce strict workspace boundaries and avoid shell interpolation.
 
-1. **Path Sandboxing**: `_validate_path()` resolves symlinks and rejects any path outside `ALLOWED_PROJECT_PATHS`.
-2. **No Shell Injection**: `execute_command` and Git tools always run with `shell=False` and reject chaining/redirection operators (`&&`, `||`, `;`, `|`, `>`, `<`, newlines).
-3. **Blocked Dangerous Commands**: Explicitly blocks destructive binaries (`rm`, `shutdown`, `reboot`, `mkfs`, `dd`, `format`, `sudo`) and inline interpreter execution (`-c` / `--command`).
-4. **Virtualenv Isolation**: Strips `VIRTUAL_ENV`, `UV_PROJECT_ENVIRONMENT`, `VIRTUAL_ENV_PROMPT`, and `PYTHONPATH` before spawning target-project commands.
-5. **Clean `stdio` Transport**: Logging is configured exclusively to `sys.stderr` so JSON-RPC frames on `stdout` are never corrupted.
+1. **Path Sandboxing & Symlink Resolution**: `_validate_path()`, `_check_allowed_roots()`, and `resolve_allowed_dir()` resolve symlinks and deny access outside `ALLOWED_PROJECT_PATHS` without exposing allowed root paths in error messages.
+2. **Default Secret File Blocking**: `.env`, `.env.*`, key/certificate files (`.pem`, `.key`, `.p12`, `.pfx`, `.jks`, `.keystore`), and credential files (`id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`, `.netrc`, `.npmrc`, `.pypirc`) are blocked across filesystem and search tools by default (preserving `.env.example`, `.env.sample`, and `.env.template`). Set `DEV_ALLOW_SECRET_FILES=true` only when explicitly required.
+3. **No Shell Injection & Wrapper Inspection**: `execute_command` and Git tools always use `shell=False` and reject chaining/redirection operators (`&&`, `||`, `;`, `|`, `>`, `<`, newlines). Common wrappers (`env`, `nohup`, `nice`, `timeout`, `uv/poetry/pipenv/pdm/hatch run`) are unwrapped to block dangerous binaries, inline code execution flags, and destructive `find` flags.
+4. **Environment Sanitization**: Strips parent virtualenv variables (`VIRTUAL_ENV`, `UV_PROJECT_ENVIRONMENT`, `VIRTUAL_ENV_PROMPT`, `PYTHONPATH`) and credential-like variables (`*_API_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`, `DATABASE_URL`, etc.) before spawning subprocesses.
+5. **Safe Observability Probes**: `DEV_LOG_DIR` must reside inside `ALLOWED_PROJECT_PATHS` with `is_relative_to()` checks against symlink escapes. `_probe_url()` uses `http.client` directly, restricts schemes strictly to `http` and `https`, and caps response reads at `65536` bytes.
+6. **Clean `stdio` Transport**: Logging is routed exclusively to `sys.stderr` so JSON-RPC frames on `stdout` remain valid.
+
+> [!TIP]
+> In strict or multi-tenant environments, configure `DEV_SHELL_ALLOWED_COMMANDS` (e.g., `git,uv,pytest,ruff`) as your primary execution allowlist. Keep the server bound to `127.0.0.1` when running Streamable HTTP mode.
 
 ---
 
@@ -182,45 +197,71 @@ uv run dev-tools-mcp --transport streamable-http --host 127.0.0.1 --port 8120
 
 | Category | Variable | Default | Description |
 |---|---|---|---|
-| **Workspace** | `TARGET_PROJECT_ROOT` | Current working directory | Root directory for Git, terminal, and relative paths |
-| | `ALLOWED_PROJECT_PATHS` | `TARGET_PROJECT_ROOT,/tmp` | Comma-separated allowed roots for filesystem and search tools |
+| **Startup** | `DEV_MCP_ENV_FILE` | `<repo>/.env` (source checkout) | Custom `.env` file path loaded at startup; under `uvx`/wheel installs, pass env vars in client config or set `DEV_MCP_ENV_FILE` |
+| **Workspace** | `TARGET_PROJECT_ROOT` | Current working directory | Default root for Git, terminal, dependencies, and relative paths |
+| | `ALLOWED_PROJECT_PATHS` | `TARGET_PROJECT_ROOT,/tmp` | Comma-separated sandbox roots for all workspace tools |
 | **Terminal** | `DEV_SHELL_TIMEOUT` | `120` | Default command timeout in seconds (capped at `300`) |
-| | `DEV_SHELL_MAX_OUTPUT_CHARS` | `20000` | Maximum captured `stdout`/`stderr` characters |
-| | `DEV_SHELL_ALLOWED_COMMANDS` | *(empty)* | Optional comma-separated executable allowlist |
+| | `DEV_SHELL_MAX_OUTPUT_CHARS` | `20000` | Maximum captured characters per `stdout`/`stderr` stream |
+| | `DEV_SHELL_ALLOWED_COMMANDS` | *(empty)* | Optional comma-separated executable allowlist (recommended primary defense) |
 | **Filesystem** | `DEV_MAX_FILE_READ_LINES` | `300` | Maximum lines returned per `read_file_range` call |
 | | `DEV_TRUNCATION_CHARS` | `8000` | Maximum characters returned by `git_diff` |
-| **Observability** | `AGORAVAI_LOG_DIR` | `<TARGET_PROJECT_ROOT>/data/logs` | Directory containing service `.log` files |
-| **Transport** | `DEV_MCP_TRANSPORT` | `stdio` | `stdio` or `streamable-http` |
-| | `DEV_MCP_HOST` / `DEV_MCP_PORT` | `127.0.0.1` / `8120` | Host and port for `streamable-http` mode |
+| | `DEV_ALLOW_SECRET_FILES` | `false` | Opt-in flag to allow reading/searching `.env` and key files |
+| **Observability** | `DEV_LOG_DIR` | `<TARGET_PROJECT_ROOT>/data/logs` | Directory containing `*.log` files (must be inside `ALLOWED_PROJECT_PATHS`) |
+| | `DEV_HEALTH_ENDPOINTS` | *(empty)* | Comma-separated `name=url` pairs or JSON dict of `http`/`https` endpoints |
+| **Transport** | `DEV_MCP_TRANSPORT` | `stdio` | Transport protocol: `stdio` or `streamable-http` |
+| | `DEV_MCP_HOST` | `127.0.0.1` | Bind host for `streamable-http` mode |
+| | `DEV_MCP_PORT` | `8120` | Bind port for `streamable-http` mode |
+| | `DEV_MCP_LOG_LEVEL` | `INFO` | Logging level routed to `stderr` (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 
 ---
 
-## 💻 Development & Testing
+## 🧩 Official Agent Skill
+
+A dedicated companion Agent Skill (`dev-tools-mcp`, following the `agentskills.io` format) provides pre-flight workspace validation scripts, client config generators, live-discovery protocols, multi-repo Git/terminal workflows, and sandbox troubleshooting playbooks.
+
+- **Marketplace:** *Agensi.io listing link will be added once published and approved.*
+
+---
+
+## 💻 Development & Contributing
 
 ### Local Setup
 
 ```bash
 git clone https://github.com/david-evaristo/dev-tools-mcp.git
 cd dev-tools-mcp
-uv sync
+uv sync --extra dev
 ```
 
-### Running Tests & Quality Checks
+### Tests, Quality Checks & Packaging
 
 ```bash
-# Run unit tests
-uv run pytest
+# Unit tests with coverage (offline)
+uv run pytest --cov=dev_tools_mcp -v
 
-# Run linter
+# Lint, strict type checking, and security scan
 uv run ruff check .
+uv run mypy src
+uv run bandit -r src
+
+# Build wheel and sdist (hatchling allowlist)
+uv build
 
 # Smoke-test isolated uvx execution
 uvx --from . dev-tools-mcp --help
 ```
 
-### Releasing
+### Releasing (SemVer + PyPI OIDC)
+
+Releases are published automatically to PyPI via GitHub Actions Trusted Publishing (`.github/workflows/publish.yml`) when a GitHub Release is published:
 
 ```bash
-git tag -a v0.3.0 -m "v0.3.0"
-git push origin v0.3.0
+git tag -a v0.4.0 -m "v0.4.0"
+git push origin v0.4.0
 ```
+
+---
+
+## 📄 License
+
+This project is licensed under the [MIT License](LICENSE).

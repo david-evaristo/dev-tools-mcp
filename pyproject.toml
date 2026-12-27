@@ -1,21 +1,73 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "dev-tools-mcp"
-version = "0.3.0"
-description = "Standalone MCP server providing filesystem, live code search (ripgrep/glob), git, terminal, dependency, and observability tools."
+version = "0.4.0"
+description = "Sandboxed MCP server providing filesystem, live code search (ripgrep/glob), git, terminal, dependency, and observability tools."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "David Evaristo" }]
+keywords = [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "developer-tools",
+    "sandbox",
+    "ripgrep",
+    "git",
+    "filesystem",
+    "ai-agent",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development",
+    "Topic :: Software Development :: Libraries",
+]
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "mcp>=2.3.0",
     "pydantic>=2.10.0,<3.0.0",
     "python-dotenv>=1.2.4",
+    "starlette>=0.40.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/david-evaristo/dev-tools-mcp"
+Repository = "https://github.com/david-evaristo/dev-tools-mcp"
+Issues = "https://github.com/david-evaristo/dev-tools-mcp/issues"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "ruff>=0.6",
+    "mypy>=1.14",
+    "bandit>=1.8",
 ]
 
 [project.scripts]
 dev-tools-mcp = "dev_tools_mcp.server:main"
 
-[build-system]
-requires = ["uv_build>=0.8.4,<0.9.0"]
-build-backend = "uv_build"
+[tool.hatch.build.targets.wheel]
+packages = ["src/dev_tools_mcp"]
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "src/dev_tools_mcp",
+    "tests",
+    "README.md",
+    "LICENSE",
+    "pyproject.toml",
+]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -31,9 +83,7 @@ target-version = "py311"
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["E501", "B006"]
 
-[dependency-groups]
-dev = [
-    "pytest>=8.0",
-    "pytest-asyncio>=0.24",
-    "ruff>=0.6",
-]
+[tool.mypy]
+python_version = "3.11"
+strict = true
+ignore_missing_imports = true

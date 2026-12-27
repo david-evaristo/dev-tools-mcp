@@ -17,6 +17,7 @@ def _init_git_repo(repo_dir: Path) -> None:
 
 def test_git_validation_errors(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(config, "TARGET_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setattr(config, "ALLOWED_PROJECT_PATHS", [str(tmp_path)])
     assert git_add(paths=[])["status"] == "error"
     assert git_commit(message="   ")["status"] == "error"
 
@@ -24,6 +25,7 @@ def test_git_validation_errors(tmp_path: Path, monkeypatch) -> None:
 def test_git_workflow_add_commit_status_diff_log(tmp_path: Path, monkeypatch) -> None:
     _init_git_repo(tmp_path)
     monkeypatch.setattr(config, "TARGET_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setattr(config, "ALLOWED_PROJECT_PATHS", [str(tmp_path)])
 
     f = tmp_path / "app.py"
     f.write_text("print('v1')\n", encoding="utf-8")
