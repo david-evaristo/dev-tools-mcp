@@ -253,57 +253,60 @@ def check_services_health(services: list[str] | None = None) -> dict[str, Any]:
     Args:
         services: Optional list of service names to probe. Probes all configured services if omitted.
     """
-    endpoints = _configured_health_endpoints()
-    if not endpoints and not services:
+    try:
+        endpoints = _configured_health_endpoints()
+        if not endpoints and not services:
+            return {
+                "status": "ok",
+                "services": {},
+                "note": (
+                    "No health endpoints configured. Set DEV_HEALTH_ENDPOINTS "
+                    "(e.g. 'api=http://127.0.0.1:8000')."
+                ),
+            }
+
+        targets = services or sorted(endpoints.keys())
+        results: dict[str, Any] = {}
+
+        for name in targets:
+            raw_url = endpoints.get(name)
+            if not raw_url:
+                results[name] = {
+                    "status": "unknown",
+                    "error": f"Service '{name}' is not mapped.",
+                }
+                continue
+
+            base = _base_service_url(raw_url)
+            health_url = f"{base}/health"
+            status_code, payload, err = _probe_url(health_url)
+            if status_code is not None and 200 <= status_code < 300:
+                status_value = payload.get("status", "ok") if isinstance(payload, dict) else "ok"
+                results[name] = {
+                    "status": status_value,
+                    "url": health_url,
+                    "details": payload,
+                }
+                continue
+
+            card_url = f"{base}/a2a/app/.well-known/agent-card.json"
+            card_code, _card_payload, card_err = _probe_url(card_url)
+            if card_code == 200:
+                results[name] = {
+                    "status": "ok",
+                    "url": card_url,
+                    "note": "Endpoint /health unavailable; A2A agent-card returned 200.",
+                }
+            else:
+                results[name] = {
+                    "status": "unreachable",
+                    "health_error": err or f"HTTP {status_code}",
+                    "agent_card_error": card_err or f"HTTP {card_code}",
+                }
+
         return {
             "status": "ok",
-            "services": {},
-            "note": (
-                "No health endpoints configured. Set DEV_HEALTH_ENDPOINTS "
-                "(e.g. 'api=http://127.0.0.1:8000')."
-            ),
+            "services": results,
         }
-
-    targets = services or sorted(endpoints.keys())
-    results: dict[str, Any] = {}
-
-    for name in targets:
-        raw_url = endpoints.get(name)
-        if not raw_url:
-            results[name] = {
-                "status": "unknown",
-                "error": f"Service '{name}' is not mapped.",
-            }
-            continue
-
-        base = _base_service_url(raw_url)
-        health_url = f"{base}/health"
-        status_code, payload, err = _probe_url(health_url)
-        if status_code is not None and 200 <= status_code < 300:
-            status_value = payload.get("status", "ok") if isinstance(payload, dict) else "ok"
-            results[name] = {
-                "status": status_value,
-                "url": health_url,
-                "details": payload,
-            }
-            continue
-
-        card_url = f"{base}/a2a/app/.well-known/agent-card.json"
-        card_code, _card_payload, card_err = _probe_url(card_url)
-        if card_code == 200:
-            results[name] = {
-                "status": "ok",
-                "url": card_url,
-                "note": "Endpoint /health unavailable; A2A agent-card returned 200.",
-            }
-        else:
-            results[name] = {
-                "status": "unreachable",
-                "health_error": err or f"HTTP {status_code}",
-                "agent_card_error": card_err or f"HTTP {card_code}",
-            }
-
-    return {
-        "status": "ok",
-        "services": results,
-    }
+    except Exception as exc:
+        return {"status": "error", "error": str(exc), "services": {}}

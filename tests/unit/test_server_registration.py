@@ -43,8 +43,42 @@ async def test_server_registers_all_17_tools_and_metadata() -> None:
         assert tool_name in server.instructions
 
     tools = await server.list_tools()
-    registered = {t.name for t in tools}
-    assert registered == EXPECTED_TOOL_NAMES
+    by_name = {t.name: t for t in tools}
+    assert set(by_name.keys()) == EXPECTED_TOOL_NAMES
+
+    hint_keys = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
+    for tool in tools:
+        assert tool.annotations is not None, f"Missing annotations on {tool.name}"
+        dumped = tool.annotations.model_dump(by_alias=True)
+        for key in hint_keys:
+            assert isinstance(dumped.get(key), bool), (
+                f"Expected boolean {key} on {tool.name}, got {dumped.get(key)!r}"
+            )
+
+    read_ann = by_name["read_file_range"].annotations
+    assert read_ann is not None
+    assert read_ann.model_dump(by_alias=True) == {
+        "title": None,
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    }
+
+    health_ann = by_name["check_services_health"].annotations
+    assert health_ann is not None
+    assert health_ann.model_dump(by_alias=True)["readOnlyHint"] is True
+    assert health_ann.model_dump(by_alias=True)["openWorldHint"] is True
+
+    write_ann = by_name["write_new_file"].annotations
+    assert write_ann is not None
+    assert write_ann.model_dump(by_alias=True)["readOnlyHint"] is False
+    assert write_ann.model_dump(by_alias=True)["destructiveHint"] is True
+
+    exec_ann = by_name["execute_command"].annotations
+    assert exec_ann is not None
+    assert exec_ann.model_dump(by_alias=True)["destructiveHint"] is True
+    assert exec_ann.model_dump(by_alias=True)["openWorldHint"] is True
 
 
 def test_server_health_endpoint() -> None:

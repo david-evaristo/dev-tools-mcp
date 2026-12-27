@@ -471,8 +471,11 @@ def run_tests(
         cwd: Optional working directory (defaults to TARGET_PROJECT_ROOT, validated against
             ALLOWED_PROJECT_PATHS).
     """
-    cmd = f"uv run pytest {test_target} {extra_args}".strip()
-    return execute_command(cmd, timeout=180, cwd=cwd)
+    try:
+        cmd = f"uv run pytest {test_target} {extra_args}".strip()
+        return execute_command(cmd, timeout=180, cwd=cwd)
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
 
 
 def run_lint(
@@ -488,6 +491,9 @@ def run_lint(
         cwd: Optional working directory (defaults to TARGET_PROJECT_ROOT, validated against
             ALLOWED_PROJECT_PATHS).
     """
-    flag = "--fix" if fix else ""
-    cmd = f"uv run ruff check {target} {flag}".strip()
-    return execute_command(cmd, timeout=60, cwd=cwd)
+    try:
+        flag = "--fix" if fix else ""
+        cmd = f"uv run ruff check {target} {flag}".strip()
+        return execute_command(cmd, timeout=60, cwd=cwd)
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}

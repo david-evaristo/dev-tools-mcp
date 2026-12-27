@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dev-tools-mcp"
-version = "0.4.0"
+version = "0.4.1"
 description = "Sandboxed MCP server providing filesystem, live code search (ripgrep/glob), git, terminal, dependency, and observability tools."
 readme = "README.md"
 license = "MIT"
@@ -66,6 +66,7 @@ only-include = [
     "tests",
     "README.md",
     "LICENSE",
+    "PRIVACY.md",
     "pyproject.toml",
 ]
 

@@ -44,7 +44,10 @@ def git_status(repo_path: str | None = None) -> dict[str, Any]:
         repo_path: Optional path to the target Git repository (defaults to TARGET_PROJECT_ROOT,
             validated against ALLOWED_PROJECT_PATHS).
     """
-    return _run_git(["status", "-sb"], repo_path=repo_path)
+    try:
+        return _run_git(["status", "-sb"], repo_path=repo_path)
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
 
 
 def git_diff(
@@ -60,18 +63,21 @@ def git_diff(
         repo_path: Optional path to the target Git repository (defaults to TARGET_PROJECT_ROOT,
             validated against ALLOWED_PROJECT_PATHS).
     """
-    args = ["diff"]
-    if cached:
-        args.append("--cached")
-    if file_path:
-        args.extend(["--", file_path])
-    res = _run_git(args, repo_path=repo_path)
-    diff_text = res.get("output", "")
-    max_chars = config.DEV_TRUNCATION_CHARS
-    if len(diff_text) > max_chars:
-        res["output"] = diff_text[:max_chars] + "\n... [diff truncated]"
-        res["truncated"] = True
-    return res
+    try:
+        args = ["diff"]
+        if cached:
+            args.append("--cached")
+        if file_path:
+            args.extend(["--", file_path])
+        res = _run_git(args, repo_path=repo_path)
+        diff_text = res.get("output", "")
+        max_chars = config.DEV_TRUNCATION_CHARS
+        if len(diff_text) > max_chars:
+            res["output"] = diff_text[:max_chars] + "\n... [diff truncated]"
+            res["truncated"] = True
+        return res
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
 
 
 def git_log(limit: int = 5, repo_path: str | None = None) -> dict[str, Any]:
@@ -82,7 +88,10 @@ def git_log(limit: int = 5, repo_path: str | None = None) -> dict[str, Any]:
         repo_path: Optional path to the target Git repository (defaults to TARGET_PROJECT_ROOT,
             validated against ALLOWED_PROJECT_PATHS).
     """
-    return _run_git(["log", f"-n{max(1, min(limit, 20))}", "--oneline"], repo_path=repo_path)
+    try:
+        return _run_git(["log", f"-n{max(1, min(limit, 20))}", "--oneline"], repo_path=repo_path)
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
 
 
 def git_add(
@@ -98,21 +107,24 @@ def git_add(
         repo_path: Optional path to the target Git repository (defaults to TARGET_PROJECT_ROOT,
             validated against ALLOWED_PROJECT_PATHS).
     """
-    if all_changes:
-        res = _run_git(["add", "-A"], repo_path=repo_path)
-    else:
-        clean_paths = [p.strip() for p in (paths or []) if p and p.strip()]
-        if not clean_paths:
-            return {
-                "status": "error",
-                "error": "Provide at least one path in 'paths' or set all_changes=True.",
-            }
-        res = _run_git(["add", "--", *clean_paths], repo_path=repo_path)
+    try:
+        if all_changes:
+            res = _run_git(["add", "-A"], repo_path=repo_path)
+        else:
+            clean_paths = [p.strip() for p in (paths or []) if p and p.strip()]
+            if not clean_paths:
+                return {
+                    "status": "error",
+                    "error": "Provide at least one path in 'paths' or set all_changes=True.",
+                }
+            res = _run_git(["add", "--", *clean_paths], repo_path=repo_path)
 
-    if res.get("status") == "ok":
-        st = _run_git(["status", "-sb"], repo_path=repo_path)
-        res["git_status"] = st.get("output", "")
-    return res
+        if res.get("status") == "ok":
+            st = _run_git(["status", "-sb"], repo_path=repo_path)
+            res["git_status"] = st.get("output", "")
+        return res
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
 
 
 def git_commit(
@@ -128,26 +140,29 @@ def git_commit(
         repo_path: Optional path to the target Git repository (defaults to TARGET_PROJECT_ROOT,
             validated against ALLOWED_PROJECT_PATHS).
     """
-    clean_msg = (message or "").strip()
-    if not clean_msg:
-        return {"status": "error", "error": "Commit message cannot be empty."}
+    try:
+        clean_msg = (message or "").strip()
+        if not clean_msg:
+            return {"status": "error", "error": "Commit message cannot be empty."}
 
-    if stage_all:
-        add_res = _run_git(["add", "-A"], repo_path=repo_path)
-        if add_res.get("status") != "ok":
-            return add_res
+        if stage_all:
+            add_res = _run_git(["add", "-A"], repo_path=repo_path)
+            if add_res.get("status") != "ok":
+                return add_res
 
-    staged_check = _run_git(["diff", "--cached", "--name-only"], repo_path=repo_path)
-    if staged_check.get("status") != "ok":
-        return staged_check
-    if not staged_check.get("output", "").strip():
-        return {
-            "status": "error",
-            "error": (
-                "No staged files to commit. Use git_add(paths=[...]) "
-                "or git_commit(message=..., stage_all=True)."
-            ),
-            "cwd": staged_check.get("cwd"),
-        }
+        staged_check = _run_git(["diff", "--cached", "--name-only"], repo_path=repo_path)
+        if staged_check.get("status") != "ok":
+            return staged_check
+        if not staged_check.get("output", "").strip():
+            return {
+                "status": "error",
+                "error": (
+                    "No staged files to commit. Use git_add(paths=[...]) "
+                    "or git_commit(message=..., stage_all=True)."
+                ),
+                "cwd": staged_check.get("cwd"),
+            }
 
-    return _run_git(["commit", "-m", clean_msg], repo_path=repo_path)
+        return _run_git(["commit", "-m", clean_msg], repo_path=repo_path)
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
