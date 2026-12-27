@@ -219,7 +219,7 @@ curl http://127.0.0.1:8120/health
 
 A dedicated companion Agent Skill (`dev-tools-mcp`, following the `agentskills.io` format) provides pre-flight workspace validation scripts, client config generators, live-discovery protocols, multi-repo Git/terminal workflows, and sandbox troubleshooting playbooks.
 
-- **Marketplace:** *Agensi.io listing link will be added once published and approved.*
+- **Marketplace:** [Dev Tools MCP on Agensi.io](https://agensi.io/skills/dev-tools-mcp-sandboxed-code-search-git-safe-exec)
 
 ---
 
